@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>States Trivia</title>
+  <style>
+    /* ---------- STYLE: how things look ---------- */
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f4f8;
+      display: flex;
+      justify-content: center;
+      padding-top: 60px;
+    }
+    .card {
+      background: grey;
+      width: 420px;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    h1 { color: #002e5d; margin-top: 0; }
+    button.answer {
+      display: block;
+      width: 100%;
+      margin: 8px 0;
+      padding: 12px;
+      font-size: 16px;
+      border: 2px solid #002e5d;
+      border-radius: 8px;
+      background: white;
+      cursor: pointer;
+    }
+    button.answer:hover { background: #e6eef7; }
+    #feedback { font-weight: bold; min-height: 24px; }
+    #nextBtn, #startBtn {
+      margin-top: 12px;
+      padding: 10px 20px;
+      background: #002e5d;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* NEW: "How to play" box */
+    .instructions {
+      background: white;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .instructions h2 { margin: 0 0 6px; font-size: 18px; color: #002e5d; }
+    .instructions ul { margin: 0; padding-left: 20px; }
+    .instructions li { margin: 4px 0; }
+
+    /* NEW: nickname box */
+    #nicknameInput {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      font-size: 16px;
+      border: 2px solid #002e5d;
+      border-radius: 8px;
+    }
+    #nameError { color: #8b0000; font-weight: bold; min-height: 20px; }
+
+    /* NEW: live score line during the quiz */
+    #status {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+    }
+    /* NEW: difficulty tag + speed bonus line */
+    #infoLine {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tag {
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: bold;
+      color: white;
+    }
+    .tag.Easy   { background: #2e7d32; }
+    .tag.Medium { background: #b26a00; }
+    .tag.Hard   { background: #8b0000; }
+    #bonus { font-weight: bold; color: #002e5d; }
+
+    /* NEW: high score board */
+    .board {
+      width: 100%;
+      margin-top: 16px;
+      border-collapse: collapse;
+      background: white;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .board th, .board td { padding: 8px; text-align: left; }
+    .board th { background: #002e5d; color: white; }
+    .board tr.me td { background: #fff3b0; font-weight: bold; } /* highlights your new score */
+
+    /* Screens we hide/show */
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- ---------- STRUCTURE: what's on the page ---------- -->
+  <div class="card">
+    <h1>States Trivia</h1>
+
+    <!-- NEW: Start screen (instructions + nickname + high scores) -->
+    <div id="startScreen">
+      <div class="instructions">
+        <h2>How to play</h2>
+        <ul>
+          <li>Answer 10 questions about US states. They start easy and get harder.</li>
+          <li>Every correct answer is worth <b>100 points</b>.</li>
+          <li>Answer fast for a <b>speed bonus</b> of up to 100 more points. The bonus counts down for 10 seconds after each question appears.</li>
+          <li>Wrong answers get 0 points, so don't just guess!</li>
+        </ul>
+      </div>
+      <p>Enter a nickname to get on the scoreboard:</p>
+      <input id="nicknameInput" type="text" maxlength="15" placeholder="Your nickname">
+      <p id="nameError"></p>
+      <button id="startBtn">Start</button>
+      <h2>High Scores</h2>
+      <table class="board" id="startBoard"></table>
+    </div>
+
+    <!-- Quiz screen (the original quiz, plus score, difficulty and bonus) -->
+    <div id="quizScreen" class="hidden">
+      <p id="status"><span id="progress"></span><span id="liveScore"></span></p>
+      <p id="infoLine"><span id="difficulty"></span><span id="bonus"></span></p>
+      <h2 id="question"></h2>
+      <div id="answers"></div>
+      <p id="feedback"></p>
+      <button id="nextBtn">Next</button>
+      <table class="board hidden" id="endBoard"></table>
+    </div>
+  </div>
+
+  <script>
+    // ---------- DATA: the quiz questions ----------
+    // Each question has its text, a list of choices, the index (0, 1, 2...)
+    // of the correct choice, and a difficulty. They're in order from easy to hard.
+    const questions = [
+      // Easy
+      { level: "Easy", text: "Which state is the Grand Canyon in?",
+        choices: ["Utah", "Arizona", "Nevada"], correct: 1 },
+      { level: "Easy", text: "What is the largest state by area?",
+        choices: ["Alaska", "Texas", "California"], correct: 0 },
+      { level: "Easy", text: "What is the capital of Texas?",
+        choices: ["Houston", "Austin", "Dallas"], correct: 1 },
+      // Medium
+      { level: "Medium", text: "Which state is Mount Rushmore located in?",
+        choices: ["Wyoming", "South Dakota", "Montana"], correct: 1 },
+      { level: "Medium", text: "What is the smallest state by area?",
+        choices: ["Delaware", "Connecticut", "Rhode Island"], correct: 2 },
+      { level: "Medium", text: "What is the capital of New York?",
+        choices: ["Albany", "New York City", "Buffalo"], correct: 0 },
+      { level: "Medium", text: "What is the capital of Arkansas?",
+        choices: ["Fayetteville", "Fort Smith", "Little Rock"], correct: 2 },
+      // Hard
+      { level: "Hard", text: "Most of Yellowstone National Park is in which state?",
+        choices: ["Montana", "Wyoming", "Idaho"], correct: 1 },
+      { level: "Hard", text: "Which Great Lake is entirely inside the United States?",
+        choices: ["Lake Superior", "Lake Erie", "Lake Michigan"], correct: 2 },
+      { level: "Hard", text: "Mount Whitney, the highest peak in the lower 48 states, is in which state?",
+        choices: ["Colorado", "Washington", "California"], correct: 2 },
+    ];
+
+    // NEW: scoring rules
+    const POINTS_CORRECT = 100;   // points for any correct answer
+    const MAX_SPEED_BONUS = 100;  // extra points for answering instantly
+    const BONUS_SECONDS = 10;     // the bonus shrinks to 0 over this many seconds
+
+    // ---------- STATE: what the app remembers ----------
+    let current = 0;        // which question we're on
+    let score = 0;          // NEW: total points (not just number correct)
+    let correctCount = 0;   // how many the user got right
+    let nickname = "";      // NEW: the player's name
+    let questionStart = 0;  // NEW: the time the current question appeared
+    let bonusTimer = null;  // NEW: the countdown that updates the bonus display
+
+    // NEW: the key we save high scores under in the browser
+    const STORAGE_KEY = "statesTriviaHighScores_v2";
+    const BOARD_SIZE = 5; // how many scores the board shows
+
+    // ---------- NEW: SPEED BONUS ----------
+
+    // How many bonus points you'd get if you answered right now.
+    // It starts at MAX_SPEED_BONUS and drops steadily to 0 after BONUS_SECONDS.
+    function currentBonus() {
+      const secondsPassed = (Date.now() - questionStart) / 1000;
+      const fractionLeft = 1 - secondsPassed / BONUS_SECONDS;
+      return Math.max(0, Math.round(MAX_SPEED_BONUS * fractionLeft));
+    }
+
+    // Start the countdown display when a question appears
+    function startBonusTimer() {
+      questionStart = Date.now();
+      clearInterval(bonusTimer);
+      bonusTimer = setInterval(function () {
+        document.getElementById("bonus").textContent = "Speed bonus: " + currentBonus();
+      }, 100); // update 10 times a second
+      document.getElementById("bonus").textContent = "Speed bonus: " + MAX_SPEED_BONUS;
+    }
+
+    // ---------- NEW: HIGH SCORE STORAGE ----------
+
+    // Read the saved scores from the browser (localStorage).
+    // localStorage only stores text, so we save the list as JSON text
+    // and turn it back into a list with JSON.parse.
+    function loadScores() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch (e) {
+        return []; // if storage is blocked or broken, start with an empty board
+      }
+    }
+
+    // Add a new score, sort highest first, keep only the top few, and save.
+    // Returns the entry we added so we can highlight it.
+    function saveScore(name, points, correct) {
+      const scores = loadScores();
+      const entry = { name: name, score: points, correct: correct, time: Date.now() };
+      scores.push(entry);
+      // Higher score first; if tied, whoever got it first stays ahead
+      scores.sort(function (a, b) { return b.score - a.score || a.time - b.time; });
+      const top = scores.slice(0, BOARD_SIZE);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(top));
+      } catch (e) { /* storage blocked: the board just won't be saved */ }
+      return top.includes(entry) ? entry : null;
+    }
+
+    // Draw the scoreboard table. If "highlight" is given, that row turns yellow.
+    function showBoard(tableId, highlight) {
+      const table = document.getElementById(tableId);
+      const scores = loadScores();
+      table.innerHTML = "<tr><th>#</th><th>Name</th><th>Points</th><th>Correct</th></tr>";
+
+      if (scores.length === 0) {
+        const row = table.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 4;
+        cell.textContent = "No scores yet. Be the first!";
+        return;
+      }
+
+      scores.forEach(function (s, i) {
+        const row = table.insertRow();
+        // textContent (not innerHTML) so a nickname can't inject HTML into the page
+        row.insertCell().textContent = i + 1;
+        row.insertCell().textContent = s.name;
+        row.insertCell().textContent = s.score;
+        row.insertCell().textContent = s.correct + " / " + questions.length;
+        if (highlight && s.time === highlight.time) row.className = "me";
+      });
+    }
+
+    // ---------- BEHAVIOR: what the app does ----------
+
+    // NEW: Start button checks the nickname, then switches to the quiz screen
+    document.getElementById("startBtn").onclick = function () {
+      const typed = document.getElementById("nicknameInput").value.trim();
+      if (typed === "") {
+        document.getElementById("nameError").textContent = "Please enter a nickname.";
+        return;
+      }
+      nickname = typed;
+      document.getElementById("startScreen").classList.add("hidden");
+      document.getElementById("quizScreen").classList.remove("hidden");
+      showQuestion();
+    };
+
+    // NEW: pressing Enter in the nickname box also starts the game
+    document.getElementById("nicknameInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") document.getElementById("startBtn").click();
+    });
+
+    // NEW: update the "Points: X" text in the top corner
+    function updateLiveScore() {
+      document.getElementById("liveScore").textContent = "Points: " + score;
+    }
+
+    // Show the current question and its answer buttons
+    function showQuestion() {
+      const q = questions[current];
+      document.getElementById("progress").textContent =
+        "Question " + (current + 1) + " of " + questions.length;
+      updateLiveScore();
+
+      // NEW: show the difficulty tag (its color comes from the CSS class)
+      const tag = document.getElementById("difficulty");
+      tag.textContent = q.level;
+      tag.className = "tag " + q.level;
+
+      document.getElementById("question").textContent = q.text;
+      document.getElementById("feedback").textContent = "";
+      document.getElementById("nextBtn").style.display = "none";
+
+      const answersDiv = document.getElementById("answers");
+      answersDiv.innerHTML = "";  // clear old buttons
+
+      // Make one button per choice
+      q.choices.forEach(function (choice, index) {
+        const btn = document.createElement("button");
+        btn.textContent = choice;
+        btn.className = "answer";
+        btn.onclick = function () { checkAnswer(index); };
+        answersDiv.appendChild(btn);
+      });
+
+      startBonusTimer(); // NEW: the clock starts once the question is on screen
+    }
+
+    // Runs when the user clicks an answer
+    function checkAnswer(index) {
+      const q = questions[current];
+      const feedback = document.getElementById("feedback");
+
+      // NEW: freeze the bonus at the moment they clicked
+      const bonus = currentBonus();
+      clearInterval(bonusTimer);
+
+      if (index === q.correct) {
+        const earned = POINTS_CORRECT + bonus;
+        score += earned;
+        correctCount++;
+        updateLiveScore(); // NEW: points go up right away
+        feedback.textContent = "Correct! +" + earned + " (100 + " + bonus + " speed bonus)";
+        feedback.style.color = "green";
+      } else {
+        document.getElementById("bonus").textContent = "Speed bonus: 0";
+        feedback.textContent = "Not quite. The answer is: " + q.choices[q.correct];
+        feedback.style.color = "#8b0000";
+      }
+
+      // Lock the buttons so they can't answer twice
+      document.querySelectorAll("button.answer").forEach(function (b) {
+        b.disabled = true;
+      });
+      document.getElementById("nextBtn").style.display = "inline-block";
+    }
+
+    // Runs when the user clicks Next
+    document.getElementById("nextBtn").onclick = function () {
+      current++;
+      if (current < questions.length) {
+        showQuestion();
+      } else {
+        showResults();
+      }
+    };
+
+    // Show the final score, save it, and show the high score board
+    function showResults() {
+      const myEntry = saveScore(nickname, score, correctCount); // NEW: save to the board
+
+      document.getElementById("progress").textContent = "";
+      document.getElementById("liveScore").textContent = "";
+      document.getElementById("difficulty").textContent = "";
+      document.getElementById("difficulty").className = "";
+      document.getElementById("bonus").textContent = "";
+      document.getElementById("question").textContent =
+        nickname + ", you scored " + score + " points (" +
+        correctCount + " out of " + questions.length + " correct)!";
+      document.getElementById("answers").innerHTML = "";
+      document.getElementById("feedback").textContent =
+        myEntry ? "You made the high score board!" : "Not quite top " + BOARD_SIZE + ". Try again!";
+      document.getElementById("feedback").style.color = "#002e5d";
+
+      // NEW: show the board with your score highlighted
+      document.getElementById("endBoard").classList.remove("hidden");
+      showBoard("endBoard", myEntry);
+
+      const nextBtn = document.getElementById("nextBtn");
+      nextBtn.textContent = "Play again";
+      nextBtn.onclick = function () { location.reload(); };
+    }
+
+    // When the page loads, show the high scores on the start screen
+    showBoard("startBoard");
+  </script>
+</body>
+</html>
